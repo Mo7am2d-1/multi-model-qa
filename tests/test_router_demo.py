@@ -252,7 +252,7 @@ def test_get_llm_requires_key(monkeypatch):
 def test_get_llm_uses_env_key(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "fake-key-for-test")
     llm = get_llm()
-    assert llm.model == "gemini-2.0-flash"
+    assert llm.model == "gemini-3.8-flash"
 
 
 # ---------------------------------------------------------------------------

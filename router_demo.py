@@ -9,7 +9,7 @@ Specialists (5 domains): sports, medicine, science, history, geography.
 Each specialist is a LangChain agent with a domain-specific system prompt
 and a Wikipedia lookup tool (Wikipedia REST API via requests).
 
-The LLM is Google Gemini (gemini-2.0-flash) via langchain-google-genai.
+The LLM is Google Gemini (gemini-3.8-flash) via langchain-google-genai.
 The API key comes ONLY from the GEMINI_API_KEY environment variable —
 never hardcode a key. Run without a key only through the mocked tests.
 
@@ -29,7 +29,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 from pydantic import BaseModel, Field
 
-MODEL_NAME = "gemini-2.0-flash"
+MODEL_NAME = "gemini-3.8-flash"
 
 # ---------------------------------------------------------------------------
 # Domains
