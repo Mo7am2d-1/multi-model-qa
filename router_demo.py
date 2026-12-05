@@ -327,6 +327,29 @@ def make_specialist_node(domain: str, llm, agent_factory):
     return specialist_node
 
 
+def _extract_text(content):
+    """Return plain text from an LLM response content.
+
+    Gemini can return content as a list of blocks (text blocks plus
+    non-text blocks such as thought signatures). Keep only the readable
+    text so the UI never shows raw JSON.
+    """
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for block in content:
+            if isinstance(block, str):
+                parts.append(block)
+            elif isinstance(block, dict):
+                if block.get("type") == "text":
+                    parts.append(block.get("text", ""))
+            elif hasattr(block, "text"):
+                parts.append(block.text)
+        return "\n".join(p for p in parts if p).strip()
+    return str(content)
+
+
 def make_synthesize_node(llm):
     def synthesize_node(state: RouterState):
         results = state.get("results") or []
@@ -353,7 +376,9 @@ def make_synthesize_node(llm):
                 HumanMessage(content=user_text),
             ]
         )
-        content = resp.content if isinstance(resp, AIMessage) else str(resp)
+        content = (
+            _extract_text(resp.content) if isinstance(resp, AIMessage) else str(resp)
+        )
         return {"final_answer": content}
 
     return synthesize_node

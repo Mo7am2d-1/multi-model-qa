@@ -158,6 +158,32 @@ def test_synthesis_disagreement_is_reported_not_hidden():
     assert "تضارب" in state["final_answer"]
 
 
+def test_synthesis_list_content_is_rendered_as_plain_text():
+    """Gemini can return the judge answer as a list of blocks (text plus
+    non-text blocks such as a thought signature). Only the text must
+    reach the UI — never raw JSON or the signature."""
+    llm = StubLLM(
+        classifications=[
+            Classification(domain="sports", sub_question="من فاز بكأس العالم 2022؟"),
+        ],
+        synthesis_text=[
+            {"type": "text", "text": "الإجابة النهائية: الأرجنتين.\nالمصادر: الكورة.\nالثقة: عالية."},
+            {"type": "thought_signature", "thought_signature": "x" * 80},
+        ],
+    )
+    graph = build_graph(
+        llm,
+        agent_factory=stub_agent_factory(
+            {"sports": "فازت الأرجنتين بكأس العالم 2022."}
+        ),
+    )
+    state = run_question(graph, "من فاز بكأس العالم 2022؟")
+    assert isinstance(state["final_answer"], str)
+    assert "الأرجنتين" in state["final_answer"]
+    assert "thought_signature" not in state["final_answer"]
+    assert "x" * 80 not in state["final_answer"]
+
+
 def test_synthesis_prompt_requires_disagreement_handling():
     assert "تضارب" in SYNTHESIS_SYSTEM_PROMPT
     assert "الثقة" in SYNTHESIS_SYSTEM_PROMPT

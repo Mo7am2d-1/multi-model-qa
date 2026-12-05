@@ -67,7 +67,8 @@ if st.button("اسأل ❓", type="primary"):
             st.write("لا يوجد متخصص مناسب لهذا السؤال.")
 
         st.subheader("الإجابة النهائية")
-        st.write(state.get("final_answer", ""))
+        final_answer = state.get("final_answer", "")
+        st.markdown(final_answer if isinstance(final_answer, str) else str(final_answer))
 
         results = state.get("results") or []
         if results:
