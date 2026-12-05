@@ -1,0 +1,6 @@
+langchain==1.5.2
+langgraph==1.2.25
+langchain-google-genai==4.5.4
+streamlit==1.68.0
+requests>=2.31
+pytest>=8.0
