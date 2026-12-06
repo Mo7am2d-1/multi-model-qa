@@ -55,9 +55,26 @@ if st.button("اسأل ❓", type="primary"):
             "export GEMINI_API_KEY='your-key-here'"
         )
     else:
-        with st.spinner("المتخصصون يبحثون في ويكيبيديا…"):
-            graph = build_graph(get_llm())
-            state = run_question(graph, question)
+        try:
+            with st.spinner("المتخصصون يبحثون في ويكيبيديا…"):
+                graph = build_graph(get_llm())
+                state = run_question(graph, question)
+        except TimeoutError:
+            st.error(
+                "⏰ انتهت المهلة دون إجابة — الخدمة بطيئة أو غير متاحة الآن. "
+                "جرّب مرة أخرى بعد دقيقة."
+            )
+            st.stop()
+        except Exception as exc:  # noqa: BLE001 - surfaced to the user
+            msg = str(exc)
+            if "429" in msg or "ResourceExhausted" in msg or "quota" in msg.lower():
+                st.error(
+                    "🚦 وصلنا لحد الاستخدام اليومي المجاني لـ Gemini. "
+                    "جرّب تاني بكرة بعد تجدد الحصة."
+                )
+            else:
+                st.error(f"حصل خطأ أثناء الإجابة: {msg}")
+            st.stop()
 
         consulted = state.get("consulted") or []
         st.subheader("المتخصصون الذين تم استشارتهم")

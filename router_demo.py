@@ -31,6 +31,12 @@ from pydantic import BaseModel, Field
 
 MODEL_NAME = "gemini-3.8-flash"
 
+# Timeouts (seconds) — the 2026-12-06 morning retest hung ~11 min with no
+# error because nothing bounded the calls. Never let the UI spin forever.
+LLM_TIMEOUT_SECONDS = 60    # a single Gemini call
+RUN_TIMEOUT_SECONDS = 150   # one whole question, end to end
+AGENT_RECURSION_LIMIT = 25  # cap agent tool-call loops
+
 # ---------------------------------------------------------------------------
 # Domains
 # ---------------------------------------------------------------------------
@@ -206,7 +212,10 @@ def get_llm():
     from langchain_google_genai import ChatGoogleGenerativeAI
 
     return ChatGoogleGenerativeAI(
-        model=MODEL_NAME, google_api_key=api_key, temperature=0.2
+        model=MODEL_NAME,
+        google_api_key=api_key,
+        temperature=0.2,
+        timeout=LLM_TIMEOUT_SECONDS,
     )
 
 
@@ -403,17 +412,46 @@ def build_graph(llm, agent_factory=None):
     return builder.compile()
 
 
-def run_question(graph, question: str) -> dict:
-    """Run one question through the graph and return the final state."""
-    return graph.invoke(
-        {
-            "query": question,
-            "classifications": [],
-            "consulted": [],
-            "results": [],
-            "final_answer": "",
-        }
-    )
+def run_question(graph, question: str, timeout: float = RUN_TIMEOUT_SECONDS) -> dict:
+    """Run one question through the graph and return the final state.
+
+    Bounded by `timeout` seconds: if the graph is still running then
+    (a stalled model call, a quota hang, an agent loop), raise
+    TimeoutError instead of spinning forever. The worker thread is a
+    daemon, so it cannot block the process after the error is shown.
+    Errors raised inside the graph are re-raised to the caller.
+    """
+    import threading
+
+    result: dict = {}
+    error: list = []
+
+    def _run():
+        try:
+            result["state"] = graph.invoke(
+                {
+                    "query": question,
+                    "classifications": [],
+                    "consulted": [],
+                    "results": [],
+                    "final_answer": "",
+                },
+                config={"recursion_limit": AGENT_RECURSION_LIMIT},
+            )
+        except Exception as exc:  # noqa: BLE001 - re-raised below
+            error.append(exc)
+
+    thread = threading.Thread(target=_run, daemon=True)
+    thread.start()
+    thread.join(timeout)
+    if thread.is_alive():
+        raise TimeoutError(
+            f"انتهت المهلة ({int(timeout)} ثانية) دون إجابة — قد تكون خدمة "
+            "Gemini بطيئة أو غير متاحة الآن. جرّب مرة أخرى بعد قليل."
+        )
+    if error:
+        raise error[0]
+    return result["state"]
 
 
 # ---------------------------------------------------------------------------
@@ -431,7 +469,11 @@ def main(argv=None):
         return 1
     llm = get_llm()
     graph = build_graph(llm)
-    state = run_question(graph, question)
+    try:
+        state = run_question(graph, question)
+    except (TimeoutError, RuntimeError) as exc:
+        print(f"خطأ: {exc}")
+        return 2
     consulted = ", ".join(state.get("consulted") or ["لا أحد"])
     print(f"\nالمتخصصون الذين تم استشارتهم: {consulted}\n")
     print(state.get("final_answer", ""))

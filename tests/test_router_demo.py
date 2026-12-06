@@ -281,6 +281,41 @@ def test_get_llm_uses_env_key(monkeypatch):
     assert llm.model == "gemini-3.8-flash"
 
 
+def test_get_llm_sets_timeout(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-key-for-test")
+    llm = get_llm()
+    assert llm.timeout == 60
+
+
+# ---------------------------------------------------------------------------
+# Hang fix (regression: 2026-12-06 morning retest hung ~11 min, no error)
+# ---------------------------------------------------------------------------
+
+def test_run_question_times_out_on_hung_graph():
+    """A stalled graph must raise TimeoutError instead of spinning forever."""
+    import time
+
+    class HungGraph:
+        def invoke(self, *a, **k):
+            time.sleep(30)
+            return {}
+
+    with pytest.raises(TimeoutError):
+        run_question(HungGraph(), "سؤال؟", timeout=0.5)
+
+
+def test_run_question_propagates_graph_errors():
+    """Errors inside the graph (e.g. a 429) must reach the caller so the
+    UI can show a clear message instead of hanging."""
+
+    class FailingGraph:
+        def invoke(self, *a, **k):
+            raise RuntimeError("429 Resource exhausted")
+
+    with pytest.raises(RuntimeError, match="429"):
+        run_question(FailingGraph(), "سؤال؟", timeout=5)
+
+
 # ---------------------------------------------------------------------------
 # Graph structure / files
 # ---------------------------------------------------------------------------
